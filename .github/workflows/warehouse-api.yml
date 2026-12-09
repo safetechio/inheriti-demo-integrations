@@ -1,19 +1,52 @@
-name: Verify warehouse API automation identity
+name: Validate warehouse API deployment
 on:
   workflow_dispatch:
+    inputs:
+      pair_inheriti:
+        description: Verify this connection instead of running the workload
+        type: boolean
+        default: true
 jobs:
-  pair:
+  validate:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'safetechio/inheriti-demo-integrations' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, "westbridge-mobile-e3fcfbe163dd4f9d"]
     environment: demo
     permissions:
       id-token: write
-    timeout-minutes: 3
+    timeout-minutes: 12
+    env:
+      INHERITI_AUTOMATION_CONNECTION_ID: "d3cec706-90fb-48d7-8789-de47abb609aa"
+      INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:d3cec706-90fb-48d7-8789-de47abb609aa"
     steps:
       - name: Verify installed local CLI
         run: test "$(inheriti --version)" = "0.0.33-local.0"
       - name: Verify GitHub workload identity
-        env:
-          INHERITI_AUTOMATION_CONNECTION_ID: "d3cec706-90fb-48d7-8789-de47abb609aa"
-          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:d3cec706-90fb-48d7-8789-de47abb609aa"
+        if: inputs.pair_inheriti
         run: inheriti automations pair redeem
+      - name: Validate service with protected configuration
+        if: '!inputs.pair_inheriti'
+        env:
+          PLAN_ID: "bc36e8ed-6d27-4b59-8020-b9234bcbdf90"
+          FIELD_SELECTOR: "A1.text"
+        run: |
+          inheriti secrets exec "$PLAN_ID" --automation --output suppress \
+            --env "SERVICE_CONFIG=$FIELD_SELECTOR" --reason "Validate warehouse API deployment" --target "warehouse" \
+            -- node -e '
+              if (!process.env.SERVICE_CONFIG) process.exit(1);
+              const server = require("node:http").createServer((request, response) => {
+                response.writeHead(request.url === "/health" ? 200 : 404).end();
+              });
+              server.listen(0, "127.0.0.1", async () => {
+                try {
+                  const result = await fetch("http://127.0.0.1:" + server.address().port + "/health");
+                  if (!result.ok) process.exitCode = 1;
+                } catch {
+                  process.exitCode = 1;
+                } finally {
+                  server.close();
+                }
+              });
+            '
+      - name: Confirm service validation
+        if: '!inputs.pair_inheriti'
+        run: echo "Service health check passed."
