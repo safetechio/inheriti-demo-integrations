@@ -1,0 +1,20 @@
+name: Verify warehouse API automation identity
+on:
+  workflow_dispatch:
+jobs:
+  pair:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'safetechio/inheriti-demo-integrations' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, westbridge-pairing-e80c99eab277ee3a]
+    environment: demo
+    permissions:
+      id-token: write
+    timeout-minutes: 3
+    steps:
+      - name: Verify installed local CLI
+        run: test "$(inheriti --version)" = "0.0.33-local.0"
+      - name: Verify GitHub workload identity
+        env:
+          INHERITI_AUTOMATION_PROVIDER: GITHUB
+          INHERITI_AUTOMATION_CONNECTION_ID: a1887c50-e944-4c31-b1b5-d27d6cca4054
+          INHERITI_AUTOMATION_AUDIENCE: urn:inheriti:automation:connection:a1887c50-e944-4c31-b1b5-d27d6cca4054
+        run: inheriti automations pair redeem
