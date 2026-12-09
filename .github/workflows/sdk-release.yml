@@ -1,19 +1,50 @@
-name: Verify SDK release automation identity
+name: Publish Billing SDK 1.4.0
 on:
   workflow_dispatch:
+    inputs:
+      pair_inheriti:
+        description: Verify the connection instead of publishing
+        type: boolean
+        default: true
 jobs:
-  pair:
+  release:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'safetechio/inheriti-demo-integrations' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, "westbridge-sdk-f2928c9bd628e3b7"]
     environment: demo
     permissions:
       id-token: write
-    timeout-minutes: 3
+    timeout-minutes: 12
+    env:
+      INHERITI_AUTOMATION_CONNECTION_ID: "7edd69c6-46e7-46d5-af83-cf5f34ce1673"
+      INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:7edd69c6-46e7-46d5-af83-cf5f34ce1673"
     steps:
       - name: Verify installed local CLI
         run: test "$(inheriti --version)" = "0.0.33-local.0"
       - name: Verify GitHub workload identity
-        env:
-          INHERITI_AUTOMATION_CONNECTION_ID: "7edd69c6-46e7-46d5-af83-cf5f34ce1673"
-          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:7edd69c6-46e7-46d5-af83-cf5f34ce1673"
+        if: inputs.pair_inheriti
         run: inheriti automations pair redeem
+      - name: Verify prepared SDK package
+        if: '!inputs.pair_inheriti'
+        run: |
+          printf '%s  %s\n' 'd7a7605010d044fefebebf01f8216af3c722cd4707ffd9f2de66ac692ae3c344' /opt/demo/westbridge-billing-sdk-1.4.0.tgz | sha256sum -c -
+      - name: Publish SDK with protected registry token
+        if: '!inputs.pair_inheriti'
+        env:
+          PLAN_ID: "d2e4527d-4b1e-4129-b106-53f92f899ebe"
+          NPM_CONFIG_USERCONFIG: /opt/demo/release.npmrc
+          NPM_CONFIG_GLOBALCONFIG: /opt/demo/empty.npmrc
+          NPM_CONFIG_CACHE: /tmp/release-cache
+        run: |
+          test -z "${NPM_TOKEN:-}"
+          test -z "${NODE_AUTH_TOKEN:-}"
+          inheriti secrets exec "$PLAN_ID" --automation --output suppress \
+            --env "NPM_TOKEN=A1.text" --reason "Publish Billing SDK 1.4.0" \
+            --target "@westbridge/billing-sdk@1.4.0" -- \
+            bash -c '
+              test "$(npm whoami --registry http://127.0.0.1:4873 --loglevel error)" = release-writer &&
+              npm publish /opt/demo/westbridge-billing-sdk-1.4.0.tgz \
+                --registry http://127.0.0.1:4873 --ignore-scripts --loglevel error
+            '
+      - name: Confirm release completed
+        if: '!inputs.pair_inheriti'
+        run: echo "Published @westbridge/billing-sdk@1.4.0 to the private demonstration registry."
