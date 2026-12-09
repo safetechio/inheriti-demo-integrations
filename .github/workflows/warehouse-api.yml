@@ -14,7 +14,6 @@ jobs:
         run: test "$(inheriti --version)" = "0.0.33-local.0"
       - name: Verify GitHub workload identity
         env:
-          INHERITI_AUTOMATION_PROVIDER: GITHUB
           INHERITI_AUTOMATION_CONNECTION_ID: a1887c50-e944-4c31-b1b5-d27d6cca4054
           INHERITI_AUTOMATION_AUDIENCE: urn:inheriti:automation:connection:a1887c50-e944-4c31-b1b5-d27d6cca4054
         run: inheriti automations pair redeem
