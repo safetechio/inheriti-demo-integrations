@@ -4,7 +4,7 @@ on:
 jobs:
   pair:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'safetechio/inheriti-demo-integrations' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, westbridge-pairing-e80c99eab277ee3a]
+    runs-on: [self-hosted, "westbridge-mobile-4bab8cebd16bd080"]
     environment: demo
     permissions:
       id-token: write
@@ -14,6 +14,6 @@ jobs:
         run: test "$(inheriti --version)" = "0.0.33-local.0"
       - name: Verify GitHub workload identity
         env:
-          INHERITI_AUTOMATION_CONNECTION_ID: a1887c50-e944-4c31-b1b5-d27d6cca4054
-          INHERITI_AUTOMATION_AUDIENCE: urn:inheriti:automation:connection:a1887c50-e944-4c31-b1b5-d27d6cca4054
+          INHERITI_AUTOMATION_CONNECTION_ID: "48cd4b1f-dc84-414d-ab8f-5a8a8f70a5c6"
+          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:48cd4b1f-dc84-414d-ab8f-5a8a8f70a5c6"
         run: inheriti automations pair redeem
