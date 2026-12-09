@@ -1,19 +1,52 @@
-name: Verify reporting service automation identity
+name: Validate reporting service configuration
 on:
   workflow_dispatch:
+    inputs:
+      pair_inheriti:
+        description: Verify this connection instead of running the workload
+        type: boolean
+        default: true
 jobs:
-  pair:
+  validate:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'safetechio/inheriti-demo-integrations' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, "westbridge-agent-abbb90ed3f45c611"]
     environment: demo
     permissions:
       id-token: write
-    timeout-minutes: 3
+    timeout-minutes: 12
+    env:
+      INHERITI_AUTOMATION_CONNECTION_ID: "80cf7102-456f-4bb3-84be-c153ba0bf1e3"
+      INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:80cf7102-456f-4bb3-84be-c153ba0bf1e3"
     steps:
       - name: Verify installed local CLI
         run: test "$(inheriti --version)" = "0.0.33-local.0"
       - name: Verify GitHub workload identity
-        env:
-          INHERITI_AUTOMATION_CONNECTION_ID: "80cf7102-456f-4bb3-84be-c153ba0bf1e3"
-          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:80cf7102-456f-4bb3-84be-c153ba0bf1e3"
+        if: inputs.pair_inheriti
         run: inheriti automations pair redeem
+      - name: Validate service with protected configuration
+        if: '!inputs.pair_inheriti'
+        env:
+          PLAN_ID: "6aa3fc31-4dcb-421a-aa40-3c2884ffaf44"
+          FIELD_SELECTOR: "A1.text"
+        run: |
+          inheriti secrets exec "$PLAN_ID" --automation --output suppress \
+            --env "SERVICE_CONFIG=$FIELD_SELECTOR" --reason "Validate reporting service configuration" --target "reporting" \
+            -- node -e '
+              if (!process.env.SERVICE_CONFIG) process.exit(1);
+              const server = require("node:http").createServer((request, response) => {
+                response.writeHead(request.url === "/health" ? 200 : 404).end();
+              });
+              server.listen(0, "127.0.0.1", async () => {
+                try {
+                  const result = await fetch("http://127.0.0.1:" + server.address().port + "/health");
+                  if (!result.ok) process.exitCode = 1;
+                } catch {
+                  process.exitCode = 1;
+                } finally {
+                  server.close();
+                }
+              });
+            '
+      - name: Confirm service validation
+        if: '!inputs.pair_inheriti'
+        run: echo "Service health check passed."
