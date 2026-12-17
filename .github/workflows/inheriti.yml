@@ -1,0 +1,45 @@
+name: Inheriti secret usage
+run-name: ${{ inputs.pair_inheriti && format('Inheriti pairing {0}', inputs.pairing_attempt) || 'Inheriti secret usage' }}
+on:
+  push:
+    paths:
+      - '.github/workflows/**'
+  workflow_dispatch:
+    inputs:
+      pair_inheriti:
+        type: boolean
+        default: false
+      pairing_attempt:
+        type: string
+        required: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  pair-inheriti:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.pair_inheriti }}
+    runs-on: ubuntu-latest
+    container: node:22-bookworm-slim
+    environment: "inheriti"
+    steps:
+      - name: Pair Inheriti connection
+        env:
+          INHERITI_AUTOMATION_CONNECTION_ID: "d4a1c3c2-67bf-48e0-bfee-c3cd324718b5"
+          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:d4a1c3c2-67bf-48e0-bfee-c3cd324718b5"
+        run: |
+          npm install --global --engine-strict @safetech/inheriti-cli@0.0.38-dev.0
+          inheriti automations pair redeem
+  use-secret:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.pair_inheriti }}
+    runs-on: ubuntu-latest
+    environment: "inheriti"
+    steps:
+      - uses: safetechio/inheriti-integrations/integrations/github-actions@2a74d0c9021ed23e864490cd4b85b27b79c0069c
+        with:
+          cli-version: "0.0.38-dev.0"
+          plan: "e65d0c6d-bc8c-4bef-9f81-5a98a013da0e"
+          connection-id: "d4a1c3c2-67bf-48e0-bfee-c3cd324718b5"
+          audience: "urn:inheriti:automation:connection:d4a1c3c2-67bf-48e0-bfee-c3cd324718b5"
+          env: |
+            SSH_PRIVATE_KEY=46717caa-cf6e-499c-b8f3-b024f48d7813.text
+          run: "test -n \"$SSH_PRIVATE_KEY\""
