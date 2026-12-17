@@ -1,0 +1,37 @@
+name: Inheriti secret usage
+run-name: ${{ inputs.pair_inheriti && format('Inheriti pairing {0}', inputs.pairing_attempt) || 'Inheriti secret usage' }}
+on:
+  workflow_dispatch:
+    inputs:
+      pair_inheriti:
+        type: boolean
+        default: false
+      pairing_attempt:
+        type: string
+        required: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  pair-inheriti:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.pair_inheriti }}
+    runs-on: inheriti-${{ github.run_id }}
+    environment: "inheriti"
+    steps:
+      - name: Pair Inheriti connection
+        env:
+          INHERITI_AUTOMATION_CONNECTION_ID: "b70fa077-1574-4b5c-be38-cec0269e8f85"
+          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:b70fa077-1574-4b5c-be38-cec0269e8f85"
+        run: |
+          inheriti automations pair redeem
+  use-secret:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.pair_inheriti }}
+    runs-on: inheriti-${{ github.run_id }}
+    environment: "inheriti"
+    steps:
+      - name: Verify local delivery
+        env:
+          INHERITI_AUTOMATION_CONNECTION_ID: "b70fa077-1574-4b5c-be38-cec0269e8f85"
+          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:b70fa077-1574-4b5c-be38-cec0269e8f85"
+        run: |
+          inheriti secrets exec b40c6894-bfd3-4980-8e6f-24fa98e0ccad --output suppress --automation --env SSH_PRIVATE_KEY=46717caa-cf6e-499c-b8f3-b024f48d7813.text -- bash -c 'test -n "$SSH_PRIVATE_KEY"'
