@@ -1,0 +1,37 @@
+name: Inheriti secret usage
+run-name: ${{ inputs.pair_inheriti && format('Inheriti pairing {0}', inputs.pairing_attempt) || 'Inheriti secret usage' }}
+on:
+  workflow_dispatch:
+    inputs:
+      pair_inheriti:
+        type: boolean
+        default: false
+      pairing_attempt:
+        type: string
+        required: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  pair-inheriti:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.pair_inheriti }}
+    runs-on: inheriti-${{ github.run_id }}
+    environment: "inheriti"
+    steps:
+      - name: Pair Inheriti connection
+        env:
+          INHERITI_AUTOMATION_CONNECTION_ID: "a3e41a0e-0fa2-49f5-a79d-65e56753c00b"
+          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:a3e41a0e-0fa2-49f5-a79d-65e56753c00b"
+        run: |
+          inheriti automations pair redeem
+  use-secret:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.pair_inheriti }}
+    runs-on: inheriti-${{ github.run_id }}
+    environment: "inheriti"
+    steps:
+      - name: Verify local delivery
+        env:
+          INHERITI_AUTOMATION_CONNECTION_ID: "a3e41a0e-0fa2-49f5-a79d-65e56753c00b"
+          INHERITI_AUTOMATION_AUDIENCE: "urn:inheriti:automation:connection:a3e41a0e-0fa2-49f5-a79d-65e56753c00b"
+        run: |
+          inheriti secrets exec d13abaae-9112-4301-acc0-dfd44f9a1b40 --output suppress --automation --env STRIPE_SECRET_KEY=21f1490c-3396-4e70-a48d-145dd675d52c.text --env STRIPE_WEBHOOK_SECRET=6a0a9a5e-0d2f-4f0b-9a57-0b3f8e7c1d42.text -- bash -c 'test -n "$STRIPE_SECRET_KEY" && test -n "$STRIPE_WEBHOOK_SECRET"'
