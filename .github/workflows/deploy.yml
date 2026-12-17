@@ -1,0 +1,14 @@
+name: Deploy demo API
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: demo-${{ github.run_id }}
+    environment: demo
+    timeout-minutes: 3
+    steps:
+      - name: Simulate deployment
+        run: echo "Demo API deployment simulated successfully."
