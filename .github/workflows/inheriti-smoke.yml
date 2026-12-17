@@ -1,0 +1,62 @@
+name: Inheriti CLI smoke test
+run-name: Inheriti ${{ inputs.profile }} / ${{ inputs.runner }}
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [local, dev]
+        required: true
+      runner:
+        description: Temporary runner ID from the test harness
+        type: string
+        required: true
+permissions:
+  id-token: write
+jobs:
+  smoke:
+    if: github.repository == 'safetechio/inheriti-demo-integrations' && github.ref == 'refs/heads/main'
+    runs-on: inheriti-smoke-${{ inputs.runner }}
+    environment: demo
+    timeout-minutes: 3
+    env:
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - name: Check CLI profile and automation support
+        run: |
+          set -eu
+          inheriti --version | grep -F -- "-$PROFILE."
+          inheriti automations pair redeem --help > /dev/null
+      - name: Check Business connectivity and GitHub identity
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { createPublicKey, verify } from 'node:crypto'
+          const env = process.env
+          const response = await fetch(env.BUSINESS_SMOKE_URL, { redirect: 'error' })
+          assert.equal(response.status, 200)
+          assert.ok((await response.text()).includes('<title>Inheriti</title>'))
+          console.log('Business endpoint reachable')
+          const audience = 'inheriti-smoke-' + env.PROFILE
+          const url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL)
+          url.searchParams.set('audience', audience)
+          const token = await fetch(url, { headers: { Authorization: 'Bearer ' + env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } })
+          assert.ok(token.ok)
+          const [header, body, signature] = (await token.json()).value.split('.')
+          const decode = s => JSON.parse(Buffer.from(s, 'base64url'))
+          const issuer = 'https://token.actions.githubusercontent.com'
+          const { keys } = await (await fetch(issuer + '/.well-known/jwks')).json()
+          const key = keys.find(k => k.kid === decode(header).kid)
+          assert.equal(decode(header).alg, 'RS256')
+          assert.ok(verify('RSA-SHA256', Buffer.from(header + '.' + body), createPublicKey({ key, format: 'jwk' }), Buffer.from(signature, 'base64url')))
+          const claims = decode(body)
+          assert.equal(claims.iss, issuer)
+          assert.equal(claims.aud, audience)
+          assert.equal(claims.repository, env.GITHUB_REPOSITORY)
+          assert.equal(claims.workflow_ref, env.GITHUB_WORKFLOW_REF)
+          assert.equal(claims.environment, 'demo')
+          assert.equal(claims.run_id, env.GITHUB_RUN_ID)
+          assert.ok(claims.exp > Date.now() / 1000)
+          console.log('OIDC signature and claims verified')
+          NODE
